@@ -175,7 +175,7 @@ public actor PathTable {
     /// Announce-recency alone is not a reliable liveness signal here: a peer's announce reaches us
     /// over TCP via a rate-limiting relay far less often than it reaches us directly over the BLE
     /// carrier, so a live TCP route can go "announce-silent" past the window while its socket is
-    /// perfectly up (session-4: argonath stayed connected the whole run yet the carrier took over
+    /// perfectly up (a field test: the TCP server stayed up throughout, yet the carrier took over
     /// after 75s). The PIN (`fallbackPinnedDestinations`, set from the peer's internet-lost signal)
     /// remains the authoritative offline trigger and overrides this connectivity check.
     private var connectedInterfaces: Set<String> = []
