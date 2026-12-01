@@ -156,6 +156,14 @@ public enum ResourceConstants {
     /// considered failed and the resource is closed.
     public static let RETRY_LIMIT: Int = 16
 
+    /// Re-advertisements of an unanswered resource before the sender cancels it
+    /// (RNS/Resource.py:132, `MAX_ADV_RETRIES`).
+    public static let MAX_ADV_RETRIES: Int = 4
+
+    /// Added to the traffic timeout before an advertisement counts as unanswered
+    /// (RNS/Resource.py:134, `PROCESSING_GRACE`).
+    public static let PROCESSING_GRACE: TimeInterval = 1.0
+
     /// Maximum grace time for delayed responses (seconds).
     ///
     /// Additional time allowed for response packets to arrive beyond

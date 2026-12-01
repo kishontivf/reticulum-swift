@@ -363,6 +363,19 @@ public actor Resource {
     /// When true, no further RESOURCE_REQ should be sent until HMU arrives.
     public private(set) var waitingForHMU: Bool = false
 
+    // MARK: - Advertisement Watchdog (sender)
+
+    /// Re-advertisements left before an unanswered advertisement is given up
+    /// (python `retries_left` while ADVERTISED, RNS/Resource.py:555).
+    private var advertisementRetriesLeft: Int = ResourceConstants.MAX_ADV_RETRIES
+
+    /// Python's watchdog branch for an ADVERTISED resource (RNS/Resource.py:588-605).
+    private var advertisementWatchdog: Task<Void, Never>?
+
+    deinit {
+        advertisementWatchdog?.cancel()
+    }
+
     // MARK: - Initialization (Outbound)
 
     /// Create outbound resource with data to send.
@@ -625,6 +638,7 @@ public actor Resource {
     /// 4. Frame with resourceAdvertisement context (0x01)
     /// 5. Send via callback (link encrypts and sends)
     /// 6. Transition to advertised state
+    /// 7. Start the advertisement watchdog
     ///
     /// - Parameter linkMDU: Link MDU for hashmap segmentation
     /// - Throws: ResourceError if state is invalid or send fails
@@ -636,6 +650,13 @@ public actor Resource {
             )
         }
 
+        try await sendAdvertisementPacket(linkMDU: linkMDU)
+        try transitionState(to: .advertised)
+        startAdvertisementWatchdog(linkMDU: linkMDU)
+    }
+
+    /// Build and send this segment's advertisement: the first one and every re-send.
+    private func sendAdvertisementPacket(linkMDU: Int) async throws {
         guard let send = sendCallback else {
             throw ResourceError.transferFailed(reason: "No send callback set")
         }
@@ -656,9 +677,50 @@ public actor Resource {
 
         // Send via link (encrypts and sends)
         try await send(packet)
+    }
 
-        // Transition to advertised
-        try transitionState(to: .advertised)
+    /// With no part request within the traffic timeout, advertise again, up to
+    /// MAX_ADV_RETRIES times, then cancel: the sender learns within seconds instead of
+    /// when the link ends (RNS/Resource.py:588-605).
+    private func startAdvertisementWatchdog(linkMDU: Int) {
+        advertisementRetriesLeft = ResourceConstants.MAX_ADV_RETRIES
+        advertisementWatchdog?.cancel()
+        advertisementWatchdog = Task { [weak self] in
+            var delay = await self?.advertisementTimeout()
+            while let wait = delay {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                delay = await self?.readvertiseIfUnanswered(linkMDU: linkMDU)
+            }
+        }
+    }
+
+    /// Python's `timeout + PROCESSING_GRACE`, where `timeout = link.rtt * traffic_timeout_factor`
+    /// (RNS/Resource.py:387, :590).
+    private func advertisementTimeout() async -> TimeInterval {
+        let rtt = await link?.rtt ?? 0
+        return rtt * LinkConstants.TRAFFIC_TIMEOUT_FACTOR + ResourceConstants.PROCESSING_GRACE
+    }
+
+    /// One watchdog step. Returns the wait before the next step, or nil once the
+    /// advertisement was answered or given up.
+    private func readvertiseIfUnanswered(linkMDU: Int) async -> TimeInterval? {
+        guard state == .advertised else { return nil }
+        guard advertisementRetriesLeft > 0 else {
+            logger.debug("Resource transfer timeout after sending advertisement")
+            await cancel()
+            return nil
+        }
+        advertisementRetriesLeft -= 1
+        do {
+            logger.debug("No part requests received, retrying resource advertisement")
+            try await sendAdvertisementPacket(linkMDU: linkMDU)
+        } catch {
+            logger.debug("Could not resend advertisement, cancelling resource: \(error.localizedDescription)")
+            await cancel()
+            return nil
+        }
+        return await advertisementTimeout()
     }
 
     /// Send a resource part over the link.
@@ -1529,6 +1591,9 @@ public actor Resource {
     ///   normal per-segment conclusion only unlinks on the final segment
     ///   (matching python's unlink-after-final-callback, Resource.py:744).
     public func cleanup(abandonChain: Bool = false) {
+        advertisementWatchdog?.cancel()
+        advertisementWatchdog = nil
+
         // Close + unlink outbound input file (python input_file close :796-797).
         try? inputFileHandle?.close()
         inputFileHandle = nil

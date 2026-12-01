@@ -60,6 +60,10 @@ public enum LinkConstants {
     /// the total grace period before closing a stale link.
     public static let KEEPALIVE_TIMEOUT_FACTOR: Double = 4.0
 
+    /// RTT multiplier for a resource's traffic timeout (RNS/Link.py:82,
+    /// `TRAFFIC_TIMEOUT_FACTOR`; RNS/Resource.py:387 `link.rtt * link.traffic_timeout_factor`).
+    public static let TRAFFIC_TIMEOUT_FACTOR: Double = 6.0
+
     /// Maximum sleep time for link watchdog.
     ///
     /// The watchdog timer will wake at least this frequently

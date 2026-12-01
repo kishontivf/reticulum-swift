@@ -561,6 +561,20 @@ Commit `c25b95e`. `.gitignore` gains `Derived/*`, `*.xcodeproj`, `*.xcworkspace`
 `ReticulumSwift.xcodeproj` and `Derived/` present in the working tree are untracked — the package is
 consumed via SwiftPM and the Xcode project is a local artifact. No tracked file was removed.
 
+### 3.9 Python parity fixes (2026-12-01)
+
+Both close gaps against Python RNS that upstream `main` still has.
+
+- **Cached path responses keep the ratchet flag.** `respondWithCachedPath` rebuilt the cached
+  announce with the context flag off, so an asker read the ratchet as half the signature and
+  dropped the path; Android peers rejected every path an iPhone relayed. The flag is now set when
+  the path entry holds a ratchet, which it does exactly when the cached announce had the flag.
+  Test: `PathRequestTests.testCachedPathResponseKeepsRatchetFlag`.
+- **Unanswered resource advertisements are retried, then cancelled.** A sender re-advertises after
+  `link.rtt × TRAFFIC_TIMEOUT_FACTOR (6) + PROCESSING_GRACE (1 s)` without a part request, up to
+  `MAX_ADV_RETRIES` (4) times, then cancels (RNS/Resource.py:588-605). Before, it waited until the
+  link ended (6.5 minutes in one field test). Tests: `ResourceAdvertisementRetryTests`.
+
 ---
 
 ## 4. Commit index
@@ -595,6 +609,7 @@ Merge commits `318a0fb` (#5), `15232eb` (#6), `aa5f0b6` (#4), `49cc82e` (#3), `b
 | Routing decisions | Diverge from upstream **only** when the embedder registers a fallback interface via `setFallbackInterface`. With no fallback registered, the only routing delta is the Path 2b shorter-hop upgrade |
 | Dual dispatch | Emits a duplicate packet over the carrier link; peers dedup by packet hash, so this is transparent to a conformant receiver |
 | Conformance suite | Not modified; `Sources/ConformanceBridge/` untouched |
+| Path responses and resource adverts | **Toward RNS parity** ([3.9](#39-python-parity-fixes-2026-12-01)): cached path responses carry the ratchet flag, and an unanswered advertisement is re-sent up to 4 times, then cancelled. Receivers already drop a repeated advertisement |
 
 Interoperability with the Python RNS reference is unaffected or improved by every change in the fork.
 

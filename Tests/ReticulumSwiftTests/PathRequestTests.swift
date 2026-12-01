@@ -149,6 +149,79 @@ final class PathRequestTests: XCTestCase {
                       "blockRebroadcasts should be true for PATH_RESPONSE")
     }
 
+    // MARK: - Cached Path Response
+
+    /// A path answered from the path table must keep the announce's ratchet (context) flag.
+    /// Without it the asker reads the ratchet as half the signature and drops the path.
+    func testCachedPathResponseKeepsRatchetFlag() async throws {
+        let identity = Identity()
+        let destination = Destination(identity: identity, appName: "lxmf", aspects: ["delivery"])
+        let ratchet = Data(repeating: 0x5A, count: 32)
+        let announce = try Announce(destination: destination, ratchet: ratchet).buildPacket()
+
+        let pathTable = PathTable()
+        await pathTable.record(destinationHash: destination.hash,
+                               publicKeys: identity.publicKeys,
+                               randomBlob: Data(repeating: 0x02, count: 10),
+                               interfaceId: "interface-b",
+                               hopCount: 1,
+                               ratchet: ratchet,
+                               announceData: announce.data)
+        let transport = ReticulumTransport(pathTable: pathTable)
+        let asker = MockInterface(id: "interface-a")
+        try await transport.addInterface(asker)
+        try await transport.addInterface(MockInterface(id: "interface-b"))
+        await transport.setTransportEnabled(true, identity: Identity())
+        await transport.registerPathRequestHandler()
+        await transport.startRetransmissionLoop()
+
+        await transport.receive(packet: pathRequest(for: destination.hash), from: "interface-a")
+        let response = try await pathResponse(on: asker, for: destination.hash)
+        await transport.stopRetransmissionLoop()
+
+        XCTAssertTrue(response.header.hasContext, "The cached announce carries a ratchet")
+        let parsed = try AnnounceValidator.parse(packet: response)
+        XCTAssertEqual(parsed.ratchet, ratchet)
+        XCTAssertEqual(try? AnnounceValidator.validate(parsed: parsed), true, "The asker must accept the signature")
+    }
+
+    private struct NoPathResponse: Error {}
+
+    private func pathRequest(for destinationHash: Data) -> Packet {
+        let header = PacketHeader(headerType: .header1,
+                                  hasContext: false,
+                                  hasIFAC: false,
+                                  transportType: .broadcast,
+                                  destinationType: .plain,
+                                  packetType: .data,
+                                  hopCount: 0)
+        return Packet(header: header,
+                      destination: Destination.plainHash(appName: "rnstransport", aspects: ["path", "request"]),
+                      transportAddress: nil,
+                      context: PacketContext.NONE,
+                      data: destinationHash + Data(repeating: 0xDD, count: 16))
+    }
+
+    /// The first PATH_RESPONSE announce for `destinationHash` sent on `interface`; the transport
+    /// sends it from its retransmission loop, after the path request grace.
+    private func pathResponse(on interface: MockInterface,
+                              for destinationHash: Data,
+                              timeout: TimeInterval = 5) async throws -> Packet {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            for raw in await interface.sentPackets {
+                guard let packet = try? Packet(from: raw) else { continue }
+                if packet.header.packetType == .announce,
+                   packet.destination == destinationHash,
+                   packet.context == PacketContext.PATH_RESPONSE {
+                    return packet
+                }
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw NoPathResponse()
+    }
+
     // MARK: - Path Request Dedup
 
     func testPathRequestDedup() async {

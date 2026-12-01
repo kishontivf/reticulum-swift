@@ -4365,9 +4365,13 @@ public actor ReticulumTransport {
             return
         }
 
+        // The context flag says the payload carries a ratchet. Only the payload is cached, and
+        // the path entry holds a ratchet exactly when that announce had the flag set (Python
+        // resends its cached packet, flag included). Without it the asker reads the ratchet
+        // as part of the signature and drops the path.
         let header = PacketHeader(
             headerType: .header1,
-            hasContext: false,
+            hasContext: pathEntry.ratchet != nil,
             hasIFAC: false,
             transportType: .broadcast,
             destinationType: .single,
