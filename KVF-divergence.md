@@ -540,6 +540,17 @@ of the function, before any early return. Those seven bindings are now lazy clos
 the point of interpolation, so a path that returns early pays nothing, and an embedder that leaves
 `onDiagnostic` nil — which Intercom now does unless the scaffolding is on — pays nothing at all.
 
+**Upstream's resource debug file removed (2026-12-28).** Upstream's `resourceDebugLog` (`Link.swift`,
+added in `073e385` for their Columba app) appended every resource packet, part and delivery to
+`columba_resource_debug.log` in the app's temporary folder. It had no switch and was never trimmed:
+13.6 MB on one phone. The function and its 18 calls are gone; `linkLogger` still logs the same events.
+
+**Columba names replaced (2026-12-28).** Upstream's logger subsystems `com.columba.app` (`Link`,
+`Link+Identify`) and `com.columba.core` (`BLETransport`, `TCPTransport`, `RNodeInterface`, and the
+`subsystem` defaults of the two transports) are `reticulum.module`. The two queue labels and the two
+Bluetooth restore IDs moved to `reticulum.module.*`; neither Intercom nor Analog uses that Bluetooth
+driver. Comments that name Columba as the source of a format, and the RNode logo, stay.
+
 ### 3.7 Tests
 
 | File | Coverage |

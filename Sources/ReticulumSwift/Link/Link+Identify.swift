@@ -17,7 +17,7 @@
 import Foundation
 import os.log
 
-private let identifyLogger = Logger(subsystem: "com.columba.app", category: "Link")
+private let identifyLogger = Logger(subsystem: "reticulum.module", category: "Link")
 
 // MARK: - Identify Packet Context
 
