@@ -66,7 +66,7 @@ public actor RNodeInterface: @preconcurrency NetworkInterface {
     public let id: String
 
     /// Logger for RNode interface events
-    private let logger = Logger(subsystem: "com.columba.core", category: "RNodeInterface")
+    private let logger = Logger(subsystem: "reticulum.module", category: "RNodeInterface")
 
     /// Configuration used to create this interface
     public let config: InterfaceConfig

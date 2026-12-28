@@ -97,7 +97,7 @@ public final class CoreBluetoothBLEDriver: NSObject, BLEDriver, @unchecked Senda
         centralManager = CBCentralManager(
             delegate: self,
             queue: bleQueue,
-            options: [CBCentralManagerOptionRestoreIdentifierKey: "com.columba.bleMeshCentral"]
+            options: [CBCentralManagerOptionRestoreIdentifierKey: "reticulum.module.bleMeshCentral"]
         )
         peripheralManager = CBPeripheralManager(delegate: self, queue: bleQueue)
     }

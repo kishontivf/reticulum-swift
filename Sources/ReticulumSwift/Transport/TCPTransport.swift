@@ -57,7 +57,7 @@ public final class TCPTransport: Transport {
     private let logger: Logger
 
     /// Queue for connection operations.
-    private let connectionQueue = DispatchQueue(label: "com.columba.tcptransport", qos: .userInitiated)
+    private let connectionQueue = DispatchQueue(label: "reticulum.module.tcptransport", qos: .userInitiated)
 
     /// Guards `_state` so external callers (e.g. the reconnect loop) can read `state` from any
     /// thread while the connection callbacks mutate it on `connectionQueue`, without racing the
@@ -91,8 +91,8 @@ public final class TCPTransport: Transport {
     /// - Parameters:
     ///   - host: Server hostname or IP address.
     ///   - port: Server port number.
-    ///   - subsystem: Logger subsystem (default: "com.columba.core").
-    public init(host: String, port: UInt16, subsystem: String = "com.columba.core") {
+    ///   - subsystem: Logger subsystem (default: "reticulum.module").
+    public init(host: String, port: UInt16, subsystem: String = "reticulum.module") {
         self.host = host
         self.port = port
         self.logger = Logger(subsystem: subsystem, category: "TCPTransport")

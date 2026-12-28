@@ -18,21 +18,7 @@ import Foundation
 import CryptoKit
 import os.log
 
-private let linkLogger = Logger(subsystem: "com.columba.app", category: "Link")
-
-/// File-based debug logger for resource diagnostics
-private func resourceDebugLog(_ message: String) {
-    let timestamp = ISO8601DateFormatter().string(from: Date())
-    let line = "[\(timestamp)] \(message)\n"
-    let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("columba_resource_debug.log")
-    if let handle = try? FileHandle(forWritingTo: url) {
-        handle.seekToEndOfFile()
-        handle.write(Data(line.utf8))
-        handle.closeFile()
-    } else {
-        try? Data(line.utf8).write(to: url)
-    }
-}
+private let linkLogger = Logger(subsystem: "reticulum.module", category: "Link")
 
 // MARK: - Link
 
@@ -1980,7 +1966,6 @@ public actor Link {
     ///   - context: Resource packet context (0x01-0x07) from wire packet
     ///   - data: Packet payload (no context byte)
     public func handleResourcePacket(context: UInt8, data: Data) async {
-        resourceDebugLog("RESOURCE packet: ctx=0x\(String(format: "%02x", context)), data=\(data.count)B")
         linkLogger.debug("Received resource packet: context=0x\(String(format: "%02x", context), privacy: .public), data=\(data.count, privacy: .public) bytes")
 
         // Inbound packet observation hook (additive; no-op when unset). Surface the
@@ -2025,11 +2010,8 @@ public actor Link {
         // Data is pure advertisement payload (context already handled by handleResourcePacket).
         do {
             let advertisement = try ResourceAdvertisement.unpack(Data(data))
-            let advReqId = advertisement.requestId?.prefix(8).map { String(format: "%02x", $0) }.joined() ?? "nil"
-            resourceDebugLog("ADV: size=\(advertisement.dataSize), parts=\(advertisement.numParts), reqId=\(advReqId), segments=\(advertisement.totalSegments)")
             _ = await receiveResourceAdvertisement(advertisement)
         } catch {
-            resourceDebugLog("ADV ERROR: Failed to parse: \(error)")
             linkLogger.error("Failed to parse advertisement: \(error, privacy: .public)")
         }
     }
@@ -2085,7 +2067,6 @@ public actor Link {
         if isResponse {
             if let reqId = advertisement.requestId,
                pendingRequests.contains(where: { $0.requestId == reqId }) {
-                resourceDebugLog("ADV: Accepting response resource for pending request \(reqId.prefix(8).map { String(format: "%02x", $0) }.joined())")
                 await acceptInboundAdvertisement(advertisement, resource: resource)
                 return true
             }
@@ -2100,7 +2081,6 @@ public actor Link {
         // senders set `p`, see port-deviations.md).
         if let reqId = advertisement.requestId,
            pendingRequests.contains(where: { $0.requestId == reqId }) {
-            resourceDebugLog("ADV: Accepting request_id-matched resource (no p flag) for \(reqId.prefix(8).map { String(format: "%02x", $0) }.joined())")
             await acceptInboundAdvertisement(advertisement, resource: resource)
             return true
         }
@@ -2109,7 +2089,6 @@ public actor Link {
         switch resourceStrategy {
         case .acceptNone:
             // RNS: `pass` — silently ignore, no reject is sent (RNS/Link.py:1087).
-            resourceDebugLog("ADV: ignored under acceptNone")
             return false
         case .acceptAll:
             await acceptInboundAdvertisement(advertisement, resource: resource)
@@ -2128,7 +2107,6 @@ public actor Link {
                 // resource hash, exactly as RNS's static reject builds the packet
                 // straight from the advertisement (rather than resource.reject(),
                 // which needs an accepted resource's send callback and would throw).
-                resourceDebugLog("ADV: declined by app callback, rejecting (RESOURCE_RCL)")
                 var rcl = Data([ResourcePacketContext.resourceReject])
                 rcl.append(advertisement.hash)
                 try? await sendResourcePacket(rcl)
@@ -2148,8 +2126,6 @@ public actor Link {
         // Drop duplicate re-delivered advertisements (RNS Resource.accept :223-239:
         // `if not link.has_incoming_resource(resource)` ... else ignore).
         if await hasIncomingResource(resource) {
-            let h = (await resource.hash ?? Data()).prefix(8).map { String(format: "%02x", $0) }.joined()
-            resourceDebugLog("ADV: duplicate, ignoring resource \(h) (already transferring)")
             return
         }
 
@@ -2158,7 +2134,6 @@ public actor Link {
 
         let hash = await resource.hash ?? Data()
         let hashHex = hash.prefix(8).map { String(format: "%02x", $0) }.joined()
-        resourceDebugLog("ACCEPT: resource \(hashHex), size=\(advertisement.dataSize), parts=\(advertisement.numParts)")
         linkLogger.info("Accepted resource \(hashHex, privacy: .public), size=\(advertisement.dataSize, privacy: .public), parts=\(advertisement.numParts, privacy: .public)")
 
         // resource_started callback (RNS Resource.accept :227-231).
@@ -2205,7 +2180,6 @@ public actor Link {
         do {
             try await resource.accept()
         } catch {
-            resourceDebugLog("ACCEPT ERROR: \(error)")
             linkLogger.error("Resource accept failed: \(error, privacy: .public)")
             await cancelIncomingResource(resource)
         }
@@ -2347,7 +2321,6 @@ public actor Link {
 
             let total = await resource.numParts
             let received = await resource.receivedCount
-            resourceDebugLog("PART: \(received)/\(total), complete=\(complete), data=\(data.count)B")
             linkLogger.debug("Part received (\(received, privacy: .public)/\(total, privacy: .public)), complete=\(complete, privacy: .public)")
 
             if complete {
@@ -2407,7 +2380,6 @@ public actor Link {
                 let segTotal = await resource.totalSegments
                 let isFinalSegment = segIndex >= segTotal
 
-                resourceDebugLog("COMPLETE: segment \(segIndex)/\(segTotal), assembled \(assembledData.count)B, sending proof")
                 linkLogger.info("Resource segment \(segIndex, privacy: .public)/\(segTotal, privacy: .public) assembled \(assembledData.count, privacy: .public) bytes, sending proof")
                 // Proof is best-effort: the data is fully received, so deliver it even
                 // if the proof send fails (the sender re-requests / times out its proof).
@@ -2457,17 +2429,14 @@ public actor Link {
                         // then dispatch to handle_request.
                         let requestId = Hashing.truncatedHash(assembledData)
                         let reqResHex = requestId.prefix(8).map { String(format: "%02x", $0) }.joined()
-                        resourceDebugLog("DELIVER: request resource concluded, request_id=\(reqResHex), data=\(assembledData.count)B")
                         linkLogger.info("Request resource complete \(reqResHex, privacy: .public), data=\(assembledData.count, privacy: .public) bytes")
                         if let unpacked = try? unpackMsgPack(assembledData) {
                             await handleRequest(requestId: requestId, unpackedRequest: unpacked)
                         } else {
-                            resourceDebugLog("DELIVER: FAILED to unpack request resource")
                             linkLogger.error("Failed to unpack inbound request resource as msgpack array")
                         }
                     } else {
                         let reqHex = reqId.prefix(8).map { String(format: "%02x", $0) }.joined()
-                        resourceDebugLog("DELIVER: response resource for request \(reqHex), data=\(assembledData.count)B")
                         linkLogger.info("Response resource complete for request \(reqHex, privacy: .public), data=\(assembledData.count, privacy: .public) bytes")
                         // RNS response_resource_concluded forks on has_metadata
                         // (Link.py:939-954): a metadata-bearing response is a FILE
@@ -2475,7 +2444,6 @@ public actor Link {
                         // umsgpack([request_id, response])), and request_id comes from
                         // the resource itself, with metadata passed alongside.
                         if let md = await resource.receivedMetadata {
-                            resourceDebugLog("DELIVER: file response with metadata=\(md.count)B")
                             await handleRequestResponse(requestId: reqId, data: assembledData, metadata: md)
                         } else if let value = try? unpackMsgPack(assembledData),
                            // Non-file response: unpack msgpack([requestId, responseData])
@@ -2497,10 +2465,8 @@ public actor Link {
                             } else {
                                 responseData = packMsgPack(elements[1])
                             }
-                            resourceDebugLog("DELIVER: unpacked OK, responseData=\(responseData.count)B")
                             await handleRequestResponse(requestId: responseRequestId, data: responseData)
                         } else {
-                            resourceDebugLog("DELIVER: FAILED to unpack assembled data")
                             linkLogger.error("Failed to unpack assembled data as msgpack([requestId, response])")
                         }
                     }

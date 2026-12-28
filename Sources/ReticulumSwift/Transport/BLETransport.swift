@@ -83,7 +83,7 @@ public final class BLETransport: Transport {
     fileprivate let logger: Logger
 
     /// Queue for BLE operations (scanning, connection, discovery).
-    private let bleQueue = DispatchQueue(label: "com.columba.bletransport", qos: .userInitiated)
+    private let bleQueue = DispatchQueue(label: "reticulum.module.bletransport", qos: .userInitiated)
 
     /// Current connection state.
     public private(set) var state: TransportState = .disconnected
@@ -122,8 +122,8 @@ public final class BLETransport: Transport {
     ///
     /// - Parameters:
     ///   - deviceName: Optional target device name for filtered connection.
-    ///   - subsystem: Logger subsystem (default: "com.columba.core").
-    public init(deviceName: String? = nil, deviceIdentifier: UUID? = nil, subsystem: String = "com.columba.core") {
+    ///   - subsystem: Logger subsystem (default: "reticulum.module").
+    public init(deviceName: String? = nil, deviceIdentifier: UUID? = nil, subsystem: String = "reticulum.module") {
         self.targetDeviceName = deviceName
         self.targetDeviceIdentifier = deviceIdentifier
         self.logger = Logger(subsystem: subsystem, category: "BLETransport")
@@ -397,7 +397,7 @@ public final class BLETransport: Transport {
     public func connectToPeripheral(_ peripheral: CBPeripheral) {
         bleQueue.async { [weak self] in
             guard let self = self else {
-                Logger(subsystem: "com.columba.core", category: "BLETransport")
+                Logger(subsystem: "reticulum.module", category: "BLETransport")
                     .error("[PROBE] connectToPeripheral: self is nil")
                 return
             }

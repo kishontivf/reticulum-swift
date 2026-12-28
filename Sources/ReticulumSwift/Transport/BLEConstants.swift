@@ -57,7 +57,7 @@ public enum BLEConstants {
     ///
     /// Enables background BLE persistence when the app is backgrounded.
     /// System can wake the app when peripheral connects/disconnects.
-    public static let RESTORE_IDENTIFIER_KEY = "com.columba.ble.central"
+    public static let RESTORE_IDENTIFIER_KEY = "reticulum.module.ble.central"
 
     /// Connection timeout in seconds.
     ///
